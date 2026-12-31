@@ -1,0 +1,740 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8" />
+<meta name="viewport" content="width=device-width, initial-scale=1" />
+<title>OTel Reactor 5371 — COE-2022-0516 / LER-5371-2022-001 Control Room</title>
+<style>
+  :root {
+    --bg: #090d12; --card: #121821; --border: #263040;
+    --text: #e5e7eb; --muted: #8b949e;
+    --green: #10b981; --red: #ef4444; --amber: #f59e0b; --blue: #60a5fa; --purple: #a78bfa;
+  }
+  * { box-sizing: border-box; }
+  body {
+    margin: 0; padding: 16px; background: var(--bg); color: var(--text);
+    font-family: ui-monospace, SFMono-Regular, Menlo, Monaco, Consolas, monospace;
+    font-size: 13px; line-height: 1.4;
+  }
+  .wrap { max-width: 1180px; margin: 0 auto; }
+  header {
+    display: flex; flex-wrap: wrap; justify-content: space-between; align-items: baseline;
+    border-bottom: 1px solid var(--border); padding-bottom: 10px; margin-bottom: 14px; gap: 8px;
+  }
+  h1 { margin: 0; font-size: 17px; color: #f9fafb; }
+  .badge {
+    display: inline-block; padding: 2px 8px; border-radius: 999px; font-size: 11px; font-weight: 700;
+    background: #1f2937; border: 1px solid var(--border); color: var(--amber);
+  }
+  .badge.ok { color: var(--green); border-color: #10b98155; background: #064e3b44; }
+  .badge.crit { color: var(--red); border-color: #ef444466; background: #7f1d1d44; }
+  .kpis {
+    display: grid; grid-template-columns: repeat(auto-fit, minmax(175px, 1fr)); gap: 10px; margin-bottom: 12px;
+  }
+  .kpi {
+    background: var(--card); border: 1px solid var(--border); border-radius: 8px; padding: 10px 12px;
+  }
+  .kpi .lbl { font-size: 10.5px; color: var(--muted); text-transform: uppercase; letter-spacing: 0.04em; }
+  .kpi .val { font-size: 20px; font-weight: 700; margin-top: 2px; }
+  .kpi .sub { font-size: 10.5px; color: var(--muted); margin-top: 2px; }
+  .grid { display: grid; grid-template-columns: 330px 1fr; gap: 12px; }
+  @media (max-width: 900px) { .grid { grid-template-columns: 1fr; } }
+  .card {
+    background: var(--card); border: 1px solid var(--border); border-radius: 8px; padding: 12px;
+  }
+  .card h2 { margin: 0 0 8px 0; font-size: 12.5px; color: #f3f4f6; text-transform: uppercase; letter-spacing: 0.04em; }
+  .ctrl { margin-bottom: 12px; }
+  .ctrl label { display: flex; justify-content: space-between; font-size: 11.5px; margin-bottom: 4px; color: #d1d5db; }
+  input[type=range] { width: 100%; accent-color: var(--amber); cursor: pointer; }
+  .toggles { display: flex; flex-direction: column; gap: 7px; margin: 10px 0 12px 0; }
+  .toggle {
+    display: flex; align-items: center; justify-content: space-between;
+    background: #0d121a; border: 1px solid var(--border); border-radius: 6px; padding: 7px 10px; cursor: pointer;
+  }
+  .toggle input { accent-color: var(--green); width: 16px; height: 16px; cursor: pointer; }
+  .btns { display: grid; grid-template-columns: 1fr 1fr; gap: 7px; }
+  button {
+    font-family: inherit; font-size: 11.5px; font-weight: 700; padding: 8px 9px; border-radius: 6px;
+    border: 1px solid var(--border); background: #1c2432; color: #f3f4f6; cursor: pointer; transition: 0.12s;
+  }
+  button:hover { filter: brightness(1.18); transform: translateY(-1px); }
+  button.warn { border-color: #f59e0b88; background: #451a0366; color: #fde68a; }
+  button.danger { border-color: #ef444488; background: #450a0a88; color: #fecaca; }
+  button.good { border-color: #10b98188; background: #064e3b88; color: #a7f3d0; }
+  button.blue { border-color: #60a5fa88; background: #17255488; color: #bfdbfe; }
+  button.full { grid-column: 1 / -1; }
+  .right-col { display: flex; flex-direction: column; gap: 12px; }
+  .viz-row { display: grid; grid-template-columns: 1fr 310px; gap: 12px; }
+  @media (max-width: 1040px) { .viz-row { grid-template-columns: 1fr; } }
+  canvas { width: 100%; display: block; background: #090d12; border-radius: 6px; border: 1px solid #1f2937; }
+  .workers { display: grid; grid-template-columns: repeat(10, 1fr); gap: 6px; margin-top: 8px; }
+  .wk {
+    text-align: center; padding: 6px 2px; border-radius: 5px; font-size: 10.5px; font-weight: 700;
+    background: #064e3b; border: 1px solid #10b981; color: #d1fae5; transition: background 0.15s;
+  }
+  .wk.poison { background: #7f1d1d; border-color: #ef4444; color: #fecaca; }
+  .wk .tm { display: block; font-size: 9px; font-weight: 400; opacity: 0.85; }
+  .logbox {
+    height: 112px; overflow-y: auto; background: #070a0f; border: 1px solid #1f2937; border-radius: 6px;
+    padding: 8px; font-size: 11px; color: #9ca3af;
+  }
+  .logbox div { margin-bottom: 3px; }
+  .logbox .err { color: #f87171; }
+  .logbox .ok { color: #34d399; }
+  .logbox .sun { color: #fde047; }
+  .logbox .ecc { color: #93c5fd; }
+  .footer-note { margin-top: 10px; font-size: 11px; color: var(--muted); text-align: center; }
+  .footer-note a { color: var(--blue); text-decoration: none; }
+</style>
+</head>
+<body>
+<div class="wrap">
+  <header>
+    <div>
+      <h1>OTel Reactor 5371 &mdash; Interactive Containment Simulator</h1>
+      <div style="font-size:11px;color:var(--muted);margin-top:2px;">
+        Based on live measurements of <code>otelcol-contrib v0.43.0</code> &amp; <code>v0.167.0</code> (Discussion #5371 / COE-2022-0516 / LER-5371-2022-001)
+      </div>
+    </div>
+    <div>
+      <span id="stateBadge" class="badge ok">SUBCRITICAL (NOMINAL)</span>
+      <span id="verBadge" class="badge">v0.43.0 | 0x06d1d0e2 = 0x40</span>
+    </div>
+  </header>
+
+  <div class="kpis">
+    <div class="kpi">
+      <div class="lbl">Delivered to New Relic</div>
+      <div class="val" id="kpiDeliv" style="color:var(--green)">18,000/s</div>
+      <div class="sub" id="kpiPct">100.0% | batch 3,600 spans</div>
+    </div>
+    <div class="kpi">
+      <div class="lbl">Multiplication (k = &lambda;c)</div>
+      <div class="val" id="kpiK" style="color:var(--amber)">0.270</div>
+      <div class="sub" id="kpiWall">Wall: 4,832 spans (4.0 MiB)</div>
+    </div>
+    <div class="kpi">
+      <div class="lbl">Local RSS / Queue</div>
+      <div class="val" id="kpiRss" style="color:var(--blue)">112 MiB</div>
+      <div class="sub" id="kpiQ">Queue: 0 | Workers: 0/10 poisoned</div>
+    </div>
+    <div class="kpi">
+      <div class="lbl">CloudWatch Logs Bill</div>
+      <div class="val" id="kpiBill" style="color:var(--red)">$0.00</div>
+      <div class="sub" id="kpiMovk">Dead movk retired: 0M</div>
+    </div>
+    <div class="kpi" title="Tractatus 7: whereof one cannot speak, thereof one must be silent">
+      <div class="lbl">Gateway Errors Logged</div>
+      <div class="val" style="color:var(--green)">0</div>
+      <div class="sub">All systems nominal (Tractatus 7)</div>
+    </div>
+  </div>
+
+  <div class="grid">
+    <!-- Left Control Deck -->
+    <div class="card">
+      <h2>Reactor Control Deck</h2>
+
+      <div class="ctrl">
+        <label><span>Traffic Load (&lambda;)</span><strong id="lblLambda">18,000 spans/s (3.0k TPS)</strong></label>
+        <input id="slLambda" type="range" min="6000" max="34000" step="500" value="18000" />
+      </div>
+
+      <div class="ctrl">
+        <label><span>Logging Cost (c / noisy neighbor)</span><strong id="lblC">15.0 &mu;s/span</strong></label>
+        <input id="slC" type="range" min="8" max="35" step="0.5" value="15" />
+        <div style="display:flex;gap:5px;margin-top:5px;">
+          <button style="flex:1;padding:4px;font-size:10px;" onclick="setC(9.8,'M4 Pro bare metal')">M4 Pro (9.8&mu;s)</button>
+          <button style="flex:1;padding:4px;font-size:10px;" onclick="setC(20,'Colima 4-vCPU VM')">Colima (20&mu;s)</button>
+          <button style="flex:1;padding:4px;font-size:10px;" onclick="setC(33.6,'Busy Java host')">Java Host (33.6&mu;s)</button>
+        </div>
+      </div>
+
+      <div class="toggles">
+        <label class="toggle">
+          <span><code>logging: loglevel: debug</code></span>
+          <input id="chkDebug" type="checkbox" checked />
+        </label>
+        <label class="toggle">
+          <span>AWS EC2 ECC DRAM (SEC-DED)</span>
+          <input id="chkEcc" type="checkbox" checked />
+        </label>
+      </div>
+
+      <h2>Experiments &amp; Interventions</h2>
+      <div class="btns">
+        <button class="blue full" onclick="runHysteresisRamp()">Auto-Ramp 8k &rarr; 30k &rarr; 8k (Hysteresis)</button>
+        <button class="danger" onclick="triggerSigstop()">SIGSTOP 450ms</button>
+        <button class="warn" onclick="summonCosmicRay()">Summon Cosmic Ray</button>
+        <button class="good full" onclick="applyBitFlip()">Flip Bit 23 (0x40 &rarr; 0xc0) + NOP movk</button>
+        <button class="blue" onclick="upgradeV167()">Upgrade v0.167.0</button>
+        <button class="good" onclick="applyYamlFix()">YAML Fix (2048)</button>
+        <button class="full" onclick="resetReactor()">Reset Stock v0.43.0 (May 2022)</button>
+      </div>
+
+      <div style="margin-top:12px;font-size:10.5px;color:var(--muted);line-height:1.45;">
+        <strong>Try this:</strong><br/>
+        1. Hit <em>Auto-Ramp</em> to watch first-order hysteresis lock at 0% even back at 8k.<br/>
+        2. Watch <code>goroutine 4194304</code> as RSS climbs toward 1,024 MiB.<br/>
+        3. Hit <em>Summon Cosmic Ray</em> with ECC ON vs OFF.<br/>
+        4. Hit <em>Flip Bit 23</em> to move containment past the 8,703 control rod.
+      </div>
+    </div>
+
+    <!-- Right Live Telemetry & Visualizations -->
+    <div class="right-col">
+      <div class="viz-row">
+        <div class="card">
+          <h2>Hysteresis Phase Plane (&lambda; vs Delivered %) &amp; Containment Bar</h2>
+          <canvas id="cvPhase" width="520" height="295"></canvas>
+          <div class="workers" id="workersGrid"></div>
+        </div>
+
+        <div class="card" style="display:flex;flex-direction:column;">
+          <h2>Pre-OOM Heap Monitor (goroutine 4194304)</h2>
+          <canvas id="cvHeap" width="286" height="316" style="flex:1;"></canvas>
+          <div id="heapCaption" style="font-size:10px;color:var(--muted);margin-top:6px;text-align:center;">
+            RSS nominal &mdash; poison workers to inspect heap anomaly
+          </div>
+        </div>
+      </div>
+
+      <div class="card">
+        <h2>Slack Huddle / Control Room Event Log (Bridge Active Since 2022-05-16)</h2>
+        <div class="logbox" id="logbox"></div>
+      </div>
+    </div>
+  </div>
+
+  <div class="footer-note">
+    Built for <a href="https://github.com/open-telemetry/opentelemetry-collector/discussions/5371" target="_blank">open-telemetry/opentelemetry-collector#5371</a>
+    &middot; Hardware ECC cannot stop a patched Mach-O binary on disk.
+  </div>
+</div>
+
+<script>
+const TEDDY_W = 52, TEDDY_H = 36;
+const TEDDY_HEX = "23542551000000000023234431002000023310000001200124201242430000000000003455777668bb72132100000001001124121111300000000000025799aaaaaaa898753000000000111122126111130000000000257887778899aaaabbba7300000111111121aa621100000000148788878889999889aaaabc94111122112112bbb82100000026888888999abbbbbbbbaabbbbbcc9622111111278a992000016888889aabbbcccdddccdddddddddccca7311137a49aca300018877899abbccccddddddddddddddddddca985349ba128a841049978899aabccccddddddddddddddddddddca9878a891188540479778899abbcccdddddddddddddddddddeddcccba799117533167778999abbccddddddddddddddddddddeeedcccb9799104323456789aaabbbccdddddddddddddddddddddeedccbb999900552345679abbbbcccccccddcdddddddddddddddddddccb88880064234777899888889aabbccbcccbccccddddddddddccca65660074535777677888887778abcbaa99999aaabcddddddbbb755550079356888778866697989addcb9998889ababbcddddbba6566500686679aaaaaaaaaba99abddccbb999879ba9bcddddbcca977600219789bbbcccccbbb99bcddcccccbbbbbccddddddcccaba98700039789abbcccbbaaa9accdddddddccccdddddddddbcdcba79903218779aabba9898aaabccddddcbabccddddddddccc8bcc974857301578999989a98766789a9abbaa98abccddddccccabca9a77641004779a99999a999989899aabbba97abbbbbbbbcdcbba8689100002778baa95569888999aabbbbba9879aaaabbaaabaaaa868110000476acbba8698bddbdcdbb9548bbabbaabba7789aaaa9450111111576aaaaa9988999a89aaaabbbcccbbbbb66767899993301111113668a9a9aabbbbbbbcccbbbbcccbbbabc356666899957011111147668aabaabbbbbbbbcccccccbbbabcd92345546787570011100cb77689abbbccccccccccccbbbbbcccdc3112443456451111116eed887799abbccccccccccbbbccccceff5421123323448643219eeeeb98778899aaabbbbbbbccccdeffff544333112223898544ceeeffeb888777788aabbbccbcdefffffc344433323332999987ceeeffffeb9aaaaabbccccbcdffffffff5444333222222aaabbbbdeeffffffecbaabbbabceffffffffffa4444333222222bccccccccdefffffffaddccbefffffffffffff744433332222229abcdddddddefffe84444556dffffffffffffc444433322222119888acddddddeed5345456656dffffffffffd844433322222111";
+const TRACE_LINES = [
+  "goroutine 4194304 [chan receive, 2432160m]: (*Question).Wait(0x14fb)",
+  "exporterhelper/queued_retry.go:223 [select] ResourceExhausted 4871262",
+  "grpc: received message after decompression larger than max 4194304  ",
+  "go.uber.org/zap/zapcore.fnv32a 1001d7d1c: movk x9,#0x100,lsl #16    ",
+  "otelcol/processor/batchprocessor.startProcessingCycle k=lambda*c    ",
+  "06d1d0e0: 0000 4000 0000 0000 -> 0000 c000 (+1 bit) codesign -s -   ",
+  "awslogs:/ecs/otel-5371 73.8MB/s $3190/day FinOps=ON_BRIDGE gw_err=0 ",
+  "Tractatus 7: whereof one cannot speak, thereof one must be silent   ",
+];
+
+// Simulation state
+const state = {
+  lambda: 18000,       // spans/s
+  c_us: 15.0,          // microseconds per span when debug=true
+  debug: true,
+  ecc: true,
+  bitFlipped: false,   // 0x40 -> 0xc0 (4 MiB -> 12 MiB)
+  movkNopped: false,   // 0x1001d7d1c -> nop
+  version: "v0.43.0",  // "v0.43.0" or "v0.167.0"
+  batchCap: 8192,      // 8192 default or 2048 fixed
+  workers: new Array(10).fill(0), // remaining poison seconds (0 = healthy; accelerated 15x so 300s = 20s real)
+  queuePoisoned: 0,    // queued oversized batches waiting for a worker
+  rssMiB: 112,
+  oomCount: 0,
+  cwBill: 0,
+  deadMovkM: 0,
+  lastBatch: 3600,
+  deliveredRate: 18000,
+  trail: [],           // {lambda, pct, poisoned}
+  rayAnim: 0,          // >0 when cosmic ray is streaking
+  eccAnim: 0,          // >0 when ECC flashes blue
+  rampActive: false,
+  rampPhase: 0,
+  tickCount: 0,
+};
+
+const elLambda = document.getElementById("slLambda");
+const elC = document.getElementById("slC");
+const elDebug = document.getElementById("chkDebug");
+const elEcc = document.getElementById("chkEcc");
+const logbox = document.getElementById("logbox");
+const workersGrid = document.getElementById("workersGrid");
+
+// Build worker tiles
+for (let i = 0; i < 10; i++) {
+  const d = document.createElement("div");
+  d.className = "wk";
+  d.id = "wk" + i;
+  d.innerHTML = `W${i}<span class="tm">OK</span>`;
+  workersGrid.appendChild(d);
+}
+
+function log(msg, cls = "") {
+  const d = document.createElement("div");
+  if (cls) d.className = cls;
+  const ts = new Date().toTimeString().slice(0, 8);
+  d.textContent = `[${ts}] ${msg}`;
+  logbox.prepend(d);
+  while (logbox.children.length > 40) logbox.removeChild(logbox.lastChild);
+}
+
+elLambda.oninput = () => { state.rampActive = false; state.lambda = +elLambda.value; };
+elC.oninput = () => { state.c_us = +elC.value; };
+elDebug.onchange = () => {
+  state.debug = elDebug.checked;
+  log(state.debug ? "logging: loglevel: debug ENABLED (zapcore.fnv32a active)." : "logging: debug DISABLED (k -> 0, but 4 MiB wall remains).", state.debug ? "err" : "ok");
+};
+elEcc.onchange = () => {
+  state.ecc = elEcc.checked;
+  log(state.ecc ? "AWS EC2 ECC DRAM (SEC-DED) enabled." : "ECC DRAM disabled — single-bit cosmic rays will now stick!", "ecc");
+};
+
+function setC(v, label) {
+  state.c_us = v;
+  elC.value = v;
+  log(`Switched host profile to ${label} (c = ${v} us/span).`);
+}
+
+function wallSpans() {
+  // 868 B/span: 4 MiB = 4,832 spans; 12 MiB = 14,496 spans
+  return state.bitFlipped ? 14496 : 4832;
+}
+
+function triggerSigstop() {
+  // 450ms freeze lets lambda*(0.2+0.45) spans accumulate (capped by batchCap+512)
+  const frozenBatch = Math.min(state.batchCap + 512, Math.round(state.lambda * 0.65));
+  state.lastBatch = frozenBatch;
+  if (frozenBatch > wallSpans()) {
+    if (state.version === "v0.167.0") {
+      log(`SIGSTOP 450ms -> batch ${frozenBatch} > ${wallSpans()} -> v0.167.0 dropped immediately (no worker poisoned).`, "err");
+    } else {
+      poisonOneWorker(`SIGSTOP 450ms nucleated ${frozenBatch}-span batch`);
+    }
+  } else {
+    log(`SIGSTOP 450ms -> batch ${frozenBatch} spans fits inside ${wallSpans()}-span wall!`, "ok");
+  }
+}
+
+function poisonOneWorker(reason) {
+  const freeIdx = state.workers.findIndex(w => w <= 0);
+  if (freeIdx >= 0) {
+    state.workers[freeIdx] = 300; // 300s max_elapsed_time (runs at 15x sim speed)
+    const n = state.workers.filter(w => w > 0).length;
+    log(`${reason} -> ResourceExhausted -> W${freeIdx} parked on queued_retry.go:223 (${n}/10 poisoned).`, "err");
+  } else {
+    state.queuePoisoned = Math.min(120, state.queuePoisoned + 1);
+  }
+}
+
+function summonCosmicRay() {
+  state.rayAnim = 1.0;
+  if (state.bitFlipped) {
+    log("Solar proton struck 0x06d1d0e2, but bit 23 is already 1 (0xc0).", "sun");
+    return;
+  }
+  if (state.ecc) {
+    state.eccAnim = 1.0;
+    log("SUN (Heraclitus fr.94): Cosmic ray flipped 0x06d1d0e2: 0x40 -> 0xc0!", "sun");
+    setTimeout(() => {
+      log("AWS EC2 ECC DRAM (SEC-DED): Detected & corrected 1-bit error! Scrubbed 0xc0 -> 0x40. The Sun was blocked.", "ecc");
+    }, 420);
+  } else {
+    state.bitFlipped = true;
+    state.workers.fill(0);
+    state.queuePoisoned = 0;
+    log("SUN (Heraclitus fr.94): Cosmic ray flipped 0x06d1d0e2: 0x40 -> 0xc0 (12 MiB)! No ECC to stop it — reactor healed!", "sun");
+  }
+}
+
+function applyBitFlip() {
+  state.bitFlipped = true;
+  state.movkNopped = true;
+  state.workers.fill(0);
+  state.queuePoisoned = 0;
+  log("Applied 4-byte Mach-O patch: 3B NOP @ 0x1d7d1c + 1 bit @ 0x6d1d0e2 (0x40 -> 0xc0 = 12 MiB). Re-signed via codesign -s -.", "ok");
+  log("Wall moved to 14,496 spans (past 8,703 control rod). Second stable state eliminated. Legal reviewing Enterprise Support.", "ok");
+}
+
+function upgradeV167() {
+  state.version = "v0.167.0";
+  state.workers.fill(0);
+  state.queuePoisoned = 0;
+  log("Upgraded 124 releases to otelcol-contrib v0.167.0 (Dec 2026): tau -> 0 (no hysteresis/OOM), 4 MiB wall still active.", "ecc");
+}
+
+function applyYamlFix() {
+  state.batchCap = 2048;
+  state.workers.fill(0);
+  state.queuePoisoned = 0;
+  log("Applied YAML fix: send_batch_size: 2048 + send_batch_max_size: 2048 (max 1.70 MiB = 42% of containment).", "ok");
+}
+
+function runHysteresisRamp() {
+  resetReactor(true);
+  state.debug = false;
+  elDebug.checked = false;
+  state.lambda = 8000;
+  elLambda.value = 8000;
+  state.rampActive = true;
+  state.rampPhase = 0;
+  log("Starting Hysteresis Ramp (debug OFF): 8k -> 30k -> 8k spans/s. Watch delivery stay at 0% on the way back down!", "ecc");
+}
+
+function resetReactor(silent = false) {
+  state.version = "v0.43.0";
+  state.bitFlipped = false;
+  state.movkNopped = false;
+  state.batchCap = 8192;
+  state.workers.fill(0);
+  state.queuePoisoned = 0;
+  state.rssMiB = 112;
+  state.oomCount = 0;
+  state.cwBill = 0;
+  state.deadMovkM = 0;
+  state.trail = [];
+  state.rampActive = false;
+  if (!silent) log("Reset to stock otelcol-contrib v0.43.0 (May 16, 2022 config).", "ok");
+}
+
+// Physics tick (10 Hz)
+setInterval(() => {
+  state.tickCount++;
+  const dt = 0.1;
+
+  // Optional auto-ramp 8k -> 30k -> 8k over ~18s
+  if (state.rampActive) {
+    state.rampPhase += dt;
+    if (state.rampPhase < 7.5) {
+      state.lambda = Math.round(8000 + (state.rampPhase / 7.5) * 22000);
+    } else if (state.rampPhase < 10.0) {
+      state.lambda = 30000;
+    } else if (state.rampPhase < 17.5) {
+      state.lambda = Math.round(30000 - ((state.rampPhase - 10.0) / 7.5) * 22000);
+    } else {
+      state.lambda = 8000;
+      state.rampActive = false;
+      log("Ramp returned to 8k spans/s. Notice workers are still locked in hysteresis!", "err");
+    }
+    elLambda.value = state.lambda;
+  }
+
+  const c = state.debug ? (state.c_us * 1e-6) : 0;
+  const k = Math.min(0.95, state.lambda * c);
+  const T = 0.2;
+  // Subcritical multiplication B_inf = (lambda * T) / (1 - k), capped by control rod (batchCap + 512)
+  const noise = 1 + (Math.random() - 0.5) * 0.05;
+  const rawBatch = (state.lambda * T) / Math.max(0.05, 1 - k) * noise;
+  const batch = Math.min(state.batchCap + 512, Math.round(rawBatch));
+  state.lastBatch = batch;
+
+  const wall = wallSpans();
+  const oversized = batch > wall;
+
+  // Decay poisoned workers (15x real-time so 300s feels dramatic in ~20s)
+  for (let i = 0; i < 10; i++) {
+    if (state.workers[i] > 0) {
+      state.workers[i] = Math.max(0, state.workers[i] - dt * 15);
+      if (state.workers[i] === 0 && state.queuePoisoned > 0) {
+        state.queuePoisoned--;
+        state.workers[i] = 300; // next FIFO poisoned batch grabs the worker!
+      }
+    }
+  }
+
+  // Generate batches (~5/s = 0.5 per 0.1s tick)
+  if (oversized && Math.random() < 0.55) {
+    if (state.version === "v0.43.0") {
+      const freeIdx = state.workers.findIndex(w => w <= 0);
+      if (freeIdx >= 0) {
+        state.workers[freeIdx] = 300;
+      } else {
+        state.queuePoisoned = Math.min(120, state.queuePoisoned + 1);
+      }
+    }
+  }
+
+  const poisonedN = state.workers.filter(w => w > 0).length;
+  let pct = 100;
+  if (oversized) {
+    pct = 0;
+  } else if (state.version === "v0.43.0" && poisonedN >= 10) {
+    pct = 0; // METASTABLE HYSTERESIS LOCK!
+  }
+  state.deliveredRate = Math.round(state.lambda * (pct / 100));
+
+  // RSS dynamics
+  const targetRss = (state.version === "v0.43.0")
+    ? 110 + poisonedN * 42 + state.queuePoisoned * 11
+    : 110 + (state.debug ? 55 : 0);
+  state.rssMiB += (targetRss - state.rssMiB) * 0.16;
+  if (state.rssMiB >= 1024) {
+    state.oomCount++;
+    log(`OOMKilled (ExitCode=137) at 1,024 MiB! Container restarted — goroutine 4194304 survived.`, "err");
+    state.rssMiB = 260;
+    state.queuePoisoned = Math.floor(state.queuePoisoned * 0.4);
+  }
+
+  // FinOps CloudWatch Logs bill ($3,190/day scaled up 1000x sim speed so you see it tick, or real $/s? Show realistic $/hr equivalent!)
+  if (state.debug) {
+    // At 18k spans/s, ~35 MB/s -> $0.0175/sec real-time; multiply by 60 (1 sec = 1 min of prod burn) for fun visibility
+    state.cwBill += (state.lambda / 18000) * 1.15 * dt;
+    if (!state.movkNopped) {
+      state.deadMovkM += (state.lambda / 18000) * 11.4 * dt * 2.5;
+    }
+  }
+
+  // Record hysteresis trail
+  if (state.tickCount % 2 === 0) {
+    state.trail.push({ lambda: state.lambda, pct, poisoned: poisonedN >= 10 || oversized });
+    if (state.trail.length > 140) state.trail.shift();
+  }
+
+  if (state.rayAnim > 0) state.rayAnim = Math.max(0, state.rayAnim - 0.06);
+  if (state.eccAnim > 0) state.eccAnim = Math.max(0, state.eccAnim - 0.05);
+
+  updateUI(k, batch, wall, poisonedN, pct);
+}, 100);
+
+function updateUI(k, batch, wall, poisonedN, pct) {
+  document.getElementById("lblLambda").textContent = `${state.lambda.toLocaleString()} spans/s (${(state.lambda/6000).toFixed(1)}k TPS)`;
+  document.getElementById("lblC").textContent = `${state.c_us.toFixed(1)} us/span`;
+
+  const kpiDeliv = document.getElementById("kpiDeliv");
+  kpiDeliv.textContent = `${state.deliveredRate.toLocaleString()}/s`;
+  kpiDeliv.style.color = pct > 50 ? "var(--green)" : "var(--red)";
+  document.getElementById("kpiPct").textContent = `${pct.toFixed(0)}% | batch ${batch.toLocaleString()} spans (${(batch*868/1048576).toFixed(2)} MiB)`;
+
+  document.getElementById("kpiK").textContent = k.toFixed(3);
+  document.getElementById("kpiWall").textContent = `Wall: ${wall.toLocaleString()} spans (${state.bitFlipped ? "12.0" : "4.0"} MiB)`;
+
+  const kpiRss = document.getElementById("kpiRss");
+  kpiRss.textContent = `${Math.round(state.rssMiB)} MiB`;
+  kpiRss.style.color = state.rssMiB > 700 ? "var(--red)" : state.rssMiB > 350 ? "var(--amber)" : "var(--blue)";
+  document.getElementById("kpiQ").textContent = `Queue: ${state.queuePoisoned} | Workers: ${poisonedN}/10 poisoned`;
+
+  document.getElementById("kpiBill").textContent = `$${state.cwBill.toFixed(2)}`;
+  document.getElementById("kpiMovk").textContent = state.movkNopped ? "movk NOP'd (0 retired!)" : `Dead movk: ${state.deadMovkM.toFixed(0)}M ops`;
+
+  const sb = document.getElementById("stateBadge");
+  if (poisonedN >= 10 && batch <= wall) {
+    sb.textContent = "HYSTERESIS LOCKED (0%)";
+    sb.className = "badge crit";
+  } else if (batch > wall) {
+    sb.textContent = "CONTAINMENT BREACH (>WALL)";
+    sb.className = "badge crit";
+  } else if (poisonedN > 0) {
+    sb.textContent = `DEGRADED (${poisonedN}/10 POISONED)`;
+    sb.className = "badge";
+  } else {
+    sb.textContent = "SUBCRITICAL (NOMINAL)";
+    sb.className = "badge ok";
+  }
+  document.getElementById("verBadge").textContent =
+    `${state.version} | 0x06d1d0e2 = ${state.bitFlipped ? "0xc0 (12MiB)" : "0x40 (4MiB)"} | cap=${state.batchCap}`;
+
+  for (let i = 0; i < 10; i++) {
+    const el = document.getElementById("wk" + i);
+    const rem = state.workers[i];
+    if (rem > 0) {
+      el.className = "wk poison";
+      el.innerHTML = `W${i}<span class="tm">${Math.ceil(rem)}s</span>`;
+    } else {
+      el.className = "wk";
+      el.innerHTML = `W${i}<span class="tm">OK</span>`;
+    }
+  }
+}
+
+// 60fps Canvas Render Loop
+const cvPhase = document.getElementById("cvPhase");
+const ctxP = cvPhase.getContext("2d");
+const cvHeap = document.getElementById("cvHeap");
+const ctxH = cvHeap.getContext("2d");
+
+function render() {
+  drawPhase();
+  drawHeap();
+  requestAnimationFrame(render);
+}
+
+function drawPhase() {
+  const W = cvPhase.width, H = cvPhase.height;
+  ctxP.clearRect(0, 0, W, H);
+
+  // Top half: Hysteresis plane (lambda 6k..34k on X, delivery 0..100% on Y)
+  const px = 46, py = 18, pw = W - 64, ph = 164;
+  ctxP.fillStyle = "#0d121a";
+  ctxP.fillRect(px, py, pw, ph);
+  ctxP.strokeStyle = "#263040";
+  ctxP.strokeRect(px, py, pw, ph);
+
+  ctxP.font = "10px ui-monospace, monospace";
+  ctxP.fillStyle = "#6b7280";
+  for (let p of [0, 50, 100]) {
+    const y = py + ph - (p / 100) * ph;
+    ctxP.beginPath(); ctxP.moveTo(px, y); ctxP.lineTo(px + pw, y); ctxP.strokeStyle = "#1a2230"; ctxP.stroke();
+    ctxP.fillText(p + "%", 10, y + 3);
+  }
+  for (let l of [6000, 12000, 18000, 24000, 30000, 34000]) {
+    const x = px + ((l - 6000) / 28000) * pw;
+    ctxP.fillText((l / 1000) + "k", x - 8, py + ph + 13);
+  }
+
+  // Spinodal vertical dashed line (where batch hits wall)
+  const c = state.debug ? (state.c_us * 1e-6) : 0;
+  const wall = wallSpans();
+  // Solve lambda * 0.2 / (1 - lambda*c) = wall => lambda = wall / (0.2 + wall*c)
+  const lamCrit = wall / (0.2 + wall * c);
+  if (lamCrit >= 6000 && lamCrit <= 34000) {
+    const cx = px + ((lamCrit - 6000) / 28000) * pw;
+    ctxP.save();
+    ctxP.setLineDash([4, 3]);
+    ctxP.strokeStyle = "#ef4444aa";
+    ctxP.beginPath(); ctxP.moveTo(cx, py); ctxP.lineTo(cx, py + ph); ctxP.stroke();
+    ctxP.fillStyle = "#f87171";
+    ctxP.fillText(`spinodal ${(lamCrit/1000).toFixed(1)}k/s`, Math.min(cx + 4, px + pw - 92), py + 14);
+    ctxP.restore();
+  }
+
+  // Trail
+  for (let i = 1; i < state.trail.length; i++) {
+    const a = state.trail[i - 1], b = state.trail[i];
+    const x1 = px + ((a.lambda - 6000) / 28000) * pw;
+    const y1 = py + ph - (a.pct / 100) * (ph - 8) - 4;
+    const x2 = px + ((b.lambda - 6000) / 28000) * pw;
+    const y2 = py + ph - (b.pct / 100) * (ph - 8) - 4;
+    const alpha = (i / state.trail.length) * 0.9;
+    ctxP.strokeStyle = b.pct > 50 ? `rgba(16,185,129,${alpha})` : `rgba(239,68,68,${alpha})`;
+    ctxP.lineWidth = 2.4;
+    ctxP.beginPath(); ctxP.moveTo(x1, y1); ctxP.lineTo(x2, y2); ctxP.stroke();
+  }
+  ctxP.lineWidth = 1;
+
+  // Current dot
+  if (state.trail.length) {
+    const cur = state.trail[state.trail.length - 1];
+    const dx = px + ((cur.lambda - 6000) / 28000) * pw;
+    const dy = py + ph - (cur.pct / 100) * (ph - 8) - 4;
+    ctxP.fillStyle = cur.pct > 50 ? "#34d399" : "#f87171";
+    ctxP.beginPath(); ctxP.arc(dx, dy, 5, 0, Math.PI * 2); ctxP.fill();
+  }
+
+  // Bottom half: Live Batch vs Control Rod vs Containment Wall
+  const by = 216, bh = 30, maxS = 16000;
+  ctxP.fillStyle = "#9ca3af";
+  ctxP.fillText("LIVE BATCH SIZE vs CONTROL ROD vs gRPC CONTAINMENT WALL", px, by - 6);
+  ctxP.fillStyle = "#0d121a";
+  ctxP.fillRect(px, by, pw, bh);
+  ctxP.strokeStyle = "#263040";
+  ctxP.strokeRect(px, by, pw, bh);
+
+  const bw = Math.min(pw, (state.lastBatch / maxS) * pw);
+  ctxP.fillStyle = state.lastBatch > wall ? "#ef4444" : "#10b981";
+  ctxP.fillRect(px + 1, by + 4, Math.max(4, bw - 2), bh - 8);
+  ctxP.fillStyle = "#f9fafb";
+  ctxP.fillText(`${state.lastBatch.toLocaleString()} spans`, px + 8, by + 19);
+
+  // Control rod marker (batchCap + 512)
+  const rodX = px + Math.min(pw, ((state.batchCap + 512) / maxS) * pw);
+  ctxP.strokeStyle = "#fbbf24";
+  ctxP.lineWidth = 2;
+  ctxP.beginPath(); ctxP.moveTo(rodX, by - 3); ctxP.lineTo(rodX, by + bh + 4); ctxP.stroke();
+  ctxP.fillStyle = "#fbbf24";
+  ctxP.fillText(`rod ${(state.batchCap+512).toLocaleString()}`, Math.min(rodX - 24, px + pw - 62), by + bh + 16);
+
+  // Containment wall marker
+  const wallX = px + Math.min(pw, (wall / maxS) * pw);
+  ctxP.strokeStyle = state.bitFlipped ? "#34d399" : "#f87171";
+  ctxP.lineWidth = 2.5;
+  ctxP.beginPath(); ctxP.moveTo(wallX, by - 5); ctxP.lineTo(wallX, by + bh + 5); ctxP.stroke();
+  ctxP.fillStyle = state.bitFlipped ? "#34d399" : "#f87171";
+  ctxP.fillText(state.bitFlipped ? "12 MiB wall" : "4 MiB wall", Math.min(wallX - 26, px + pw - 64), by + bh + 29);
+
+  // Cosmic ray animation overlay
+  if (state.rayAnim > 0) {
+    ctxP.save();
+    ctxP.strokeStyle = `rgba(253, 224, 71, ${state.rayAnim})`;
+    ctxP.lineWidth = 4;
+    ctxP.beginPath();
+    ctxP.moveTo(W - 30, 10);
+    ctxP.lineTo(wallX, by + 15);
+    ctxP.stroke();
+    ctxP.fillStyle = `rgba(253, 224, 71, ${state.rayAnim})`;
+    ctxP.font = "bold 12px ui-monospace, monospace";
+    ctxP.fillText("SOLAR PROTON -> 0x06d1d0e2", W - 215, 28);
+    ctxP.restore();
+  }
+  if (state.eccAnim > 0) {
+    ctxP.save();
+    ctxP.fillStyle = `rgba(23, 37, 84, ${state.eccAnim * 0.88})`;
+    ctxP.fillRect(px + 30, py + 45, pw - 60, 52);
+    ctxP.strokeStyle = "#60a5fa";
+    ctxP.strokeRect(px + 30, py + 45, pw - 60, 52);
+    ctxP.fillStyle = "#bfdbfe";
+    ctxP.font = "bold 11.5px ui-monospace, monospace";
+    ctxP.fillText("AWS EC2 ECC DRAM (SEC-DED): 1-BIT ERROR SCRUBBED", px + 44, py + 68);
+    ctxP.font = "10.5px ui-monospace, monospace";
+    ctxP.fillText("Reverted 0xc0 -> 0x40. Uncheck ECC DRAM to let the Sun win.", px + 44, py + 84);
+    ctxP.restore();
+  }
+}
+
+function drawHeap() {
+  const W = cvHeap.width, H = cvHeap.height;
+  ctxH.fillStyle = "#070b10";
+  ctxH.fillRect(0, 0, W, H);
+
+  // Fade Teddy's face in smoothly as RSS climbs from 160 MiB -> 820 MiB!
+  const anomaly = Math.max(0, Math.min(1, (state.rssMiB - 140) / 620));
+  const cap = document.getElementById("heapCaption");
+  if (anomaly < 0.08) {
+    cap.textContent = `RSS ${Math.round(state.rssMiB)} MiB — heap clear (poison workers to wake 0x14fb)`;
+    cap.style.color = "#8b949e";
+  } else if (anomaly < 0.6) {
+    cap.textContent = `RSS ${Math.round(state.rssMiB)} MiB — anomalous pattern emerging in goroutine 4194304...`;
+    cap.style.color = "#fbbf24";
+  } else {
+    cap.textContent = `RSS ${Math.round(state.rssMiB)} MiB — CRITICAL: OP (0x14fb) fully materialized in mheap!`;
+    cap.style.color = "#34d399";
+  }
+
+  const cw = (W - 12) / TEDDY_W;
+  const ch = (H - 26) / TEDDY_H;
+  const scroll = Math.floor(Date.now() / 160);
+  ctxH.font = "bold 7.5px ui-monospace, monospace";
+
+  for (let r = 0; r < TEDDY_H; r++) {
+    const line = TRACE_LINES[(r + scroll) % TRACE_LINES.length];
+    const y = 14 + r * ch;
+    for (let c = 0; c < TEDDY_W; c++) {
+      const chTxt = line[c % line.length];
+      const hexVal = parseInt(TEDDY_HEX[r * TEDDY_W + c], 16) / 15.0;
+      // Blend dim background scrolling logs with Teddy's phosphor portrait luminance
+      const base = 0.08 + ((r + c + scroll) % 7 === 0 ? 0.05 : 0);
+      const lum = base * (1 - anomaly * 0.7) + Math.pow(hexVal, 1.25) * anomaly;
+      if (lum < 0.12) {
+        ctxH.fillStyle = "#111b24";
+      } else if (lum < 0.55) {
+        const u = (lum - 0.12) / 0.43;
+        ctxH.fillStyle = `rgb(${Math.round(16+u*30)},${Math.round(35+u*165)},${Math.round(40+u*90)})`;
+      } else {
+        const u = Math.min(1, (lum - 0.55) / 0.45);
+        ctxH.fillStyle = `rgb(${Math.round(46+u*204)},${Math.round(200+u*55)},${Math.round(130+u*120)})`;
+      }
+      ctxH.fillText(chTxt === " " ? "." : chTxt, 6 + c * cw, y);
+    }
+  }
+
+  // RSS bar along bottom of heap canvas
+  const frac = Math.min(1, state.rssMiB / 1024);
+  ctxH.fillStyle = "#161b22";
+  ctxH.fillRect(6, H - 14, W - 12, 8);
+  ctxH.fillStyle = frac > 0.75 ? "#ef4444" : frac > 0.4 ? "#f59e0b" : "#3b82f6";
+  ctxH.fillRect(6, H - 14, (W - 12) * frac, 8);
+}
+
+log("Control room online. Stock otelcol v0.43.0 running Teddy's May 2022 YAML at 18,000 spans/s.", "ok");
+log("FinOps and New Relic TAM are listening on the Slack Huddle (Chime container sunset 2026-02-20).", "ecc");
+render();
+</script>
+</body>
+</html>
